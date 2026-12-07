@@ -1,245 +1,378 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, BowlFood, Clock, List, MapPin, X } from '@phosphor-icons/react'
-import { tr, trArr, trObjArr, type Lang } from './i18n'
+import { useEffect, useMemo, useState } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
+import { en, ar } from './i18n'
 
-type FaqItem = { q: string; a: string }
-type MenuItem = { name: string; desc: string; price: string; cat: string; tag: string; image: string }
-type Day = { d: string; h: string }
+type Lang = 'en' | 'ar'
+type LegalKey = 'privacy' | 'terms'
 
-function Tagline({ text }: { text: string }) {
-  const words = text.split(' ')
-  const [visible, setVisible] = useState(0)
-  const ref = useRef<HTMLParagraphElement>(null)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const io = new IntersectionObserver(([e]) => {
-      if (e.isIntersecting) {
-        let i = 0
-        const t = setInterval(() => { i += 1; setVisible(i); if (i >= words.length) clearInterval(t) }, 90)
-        io.disconnect()
-      }
-    }, { threshold: 0.4 })
-    io.observe(el)
-    return () => io.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+const LANG_KEY = 'lang-039-restaurant'
+const COOKIE_KEY = 'cookie-039-restaurant'
+
+function readLang(): Lang {
+  try {
+    const v = localStorage.getItem(LANG_KEY)
+    return v === 'ar' ? 'ar' : 'en'
+  } catch {
+    return 'en'
+  }
+}
+
+function Arrow() {
   return (
-    <p ref={ref} className="heading-3 max-w-[680px] mx-auto text-center" aria-label={text}>
-      {words.map((w, i) => (
-        <span key={i} className="motion-base inline-block" style={{ opacity: i < visible ? 1 : 0.3 }}>{w}{i < words.length - 1 ? '\u00a0' : ''}</span>
-      ))}
-    </p>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" className="rtl:-scale-x-100">
+      <path d="M5 12h13M12 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }
 
-const GALLERY_IMAGES = [
-  'https://images.pexels.com/photos/31071253/pexels-photo-31071253/free-photo-of-modern-restaurant-interior-with-wooden-ceiling-design.jpeg?cs=tinysrgb&dpr=1&w=500',
-  'https://images.pexels.com/photos/13871340/pexels-photo-13871340.jpeg?cs=tinysrgb&dpr=1&w=500',
-  'https://images.pexels.com/photos/39640990/pexels-photo-39640990/free-photo-of-chef-preparing-elegant-seafood-dinner-for-guests.jpeg?cs=tinysrgb&dpr=1&w=500',
-  'https://images.pexels.com/photos/4393017/pexels-photo-4393017.jpeg?cs=tinysrgb&dpr=1&w=500',
-]
-
 export default function App() {
-  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('039-lang') === 'ar' ? 'ar' : 'en'))
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [cat, setCat] = useState<string | null>(null)
-  const [openFaq, setOpenFaq] = useState<number | null>(null)
-  const [modal, setModal] = useState<'privacy' | 'terms' | null>(null)
-  const [cookie, setCookie] = useState(() => localStorage.getItem('039-cookie') !== null)
-  const [form, setForm] = useState({ name: '', email: '', date: '', time: '', party: '' })
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [lang, setLang] = useState<Lang>(readLang)
+  const [legal, setLegal] = useState<LegalKey | null>(null)
+  const [cookie, setCookie] = useState(false)
   const [sent, setSent] = useState(false)
-  const t = useMemo(() => (p: string) => tr(lang, p), [lang])
-  const menu = trObjArr<MenuItem>(lang, 'menu.items')
-  const cats = trArr(lang, 'menu.categories')
-  const faqs = trObjArr<FaqItem>(lang, 'faq.items')
-  const days = trObjArr<Day>(lang, 'hours.days')
-  const galleryItems = trArr(lang, 'gallery.items')
-  const times = trArr(lang, 'reservation.times')
-  const partyOptions = trArr(lang, 'reservation.partyOptions')
-  const activeCat = cat ?? cats[0]
-  const shown = menu.filter((m) => m.cat === activeCat)
+  const [form, setForm] = useState({ name: '', phone: '', date: '', time: '20:00', guests: '2 guests', notes: '' })
+
+  const t = useMemo(() => (lang === 'en' ? en : ar), [lang])
 
   useEffect(() => {
-    localStorage.setItem('039-lang', lang)
-    document.documentElement.lang = lang
-    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
-  }, [lang])
+    const html = document.documentElement
+    html.lang = lang
+    html.dir = lang === 'ar' ? 'rtl' : 'ltr'
+    document.title = t.meta.title
+    try {
+      localStorage.setItem(LANG_KEY, lang)
+    } catch {
+      /* storage unavailable */
+    }
+  }, [lang, t])
 
-  const navItems = [['#menu', t('nav.menu')], ['#gallery', t('nav.gallery')], ['#visit', t('nav.visit')], ['#faq', t('nav.faq')], ['#reserve', t('nav.reserve')]] as const
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem(COOKIE_KEY)) setCookie(true)
+    } catch {
+      setCookie(true)
+    }
+  }, [])
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    const errs: Record<string, string> = {}
-    if (!form.name.trim()) errs.name = t('reservation.errors.name')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errs.email = t('reservation.errors.email')
-    if (!form.date || new Date(form.date) <= new Date(new Date().toDateString())) errs.date = t('reservation.errors.date')
-    if (!form.party) errs.party = t('reservation.errors.party')
-    setErrors(errs)
-    if (Object.keys(errs).length === 0) setSent(true)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLegal(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const dismissCookie = () => {
+    setCookie(false)
+    try {
+      localStorage.setItem(COOKIE_KEY, '1')
+    } catch {
+      /* storage unavailable */
+    }
   }
 
+  const field = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    setForm({ ...form, [e.target.name]: e.target.value })
+  }
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    setSent(true)
+  }
+
+  const toggleLang = () => setLang(lang === 'en' ? 'ar' : 'en')
+
   return (
-    <div className="min-h-screen bg-[#faf6ef] text-[#1f3d2b] overflow-x-hidden">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-[#1f3d2b] focus:text-white focus:px-4 focus:py-2">Skip to content</a>
-      <header className="fixed top-4 inset-x-4 z-40 flex justify-center">
-        <nav aria-label="Main" className="flex items-center gap-4 rounded-2xl bg-[#faf6ef]/90 backdrop-blur px-4 py-2 border border-[#e3d9c8] max-w-full shadow-sm">
-          <a href="#top" className="title-2 font-semibold shrink-0 flex items-center gap-2"><BowlFood size={22} className="text-[#b4552d]" /> Saffron Table</a>
-          <div className="hidden md:flex items-center gap-4">
-            {navItems.map(([href, label]) => <a key={href} href={href} className="body-6 text-[#4a5d50] hover:text-[#1f3d2b] motion-hover">{label}</a>)}
+    <div className="min-h-screen bg-night text-paper">
+      <a href="#menu" className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-saffron focus:px-4 focus:py-2 focus:text-night">
+        {t.nav.skip}
+      </a>
+
+      {/* nav */}
+      <header className="absolute inset-x-0 top-0 z-30">
+        <div className="wrap flex items-center justify-between gap-4 py-5 md:py-7">
+          <a href="#top" className="flex items-baseline gap-2.5">
+            <span className="font-serif text-xl leading-none md:text-[1.4rem]">{t.brand}</span>
+            <span className="hidden text-[0.62rem] tracking-[0.2em] uppercase text-paper/50 sm:block rtl:tracking-normal">{t.brandSub}</span>
+          </a>
+          <nav className="hidden items-center gap-8 text-[0.82rem] text-paper/75 md:flex">
+            <a href="#menu" className="transition hover:text-paper">{t.nav.menuLink}</a>
+            <a href="#story" className="transition hover:text-paper">{t.nav.story}</a>
+            <a href="#room" className="transition hover:text-paper">{t.nav.room}</a>
+            <a href="#visit" className="transition hover:text-paper">{t.nav.visit}</a>
+          </nav>
+          <div className="flex items-center gap-3">
+            <button onClick={toggleLang} className="text-[0.72rem] tracking-[0.16em] uppercase text-paper/60 transition hover:text-paper rtl:tracking-normal" aria-label={t.nav.language}>
+              {lang === 'en' ? 'العربية' : 'English'}
+            </button>
+            <a href="#visit" className="btn btn-solid hidden sm:inline-flex">{t.nav.cta}</a>
           </div>
-          <button onClick={() => setLang(lang === 'en' ? 'ar' : 'en')} className="button-sm rounded-lg bg-[#1f3d2b] text-white px-3 py-2 active:scale-[0.98] motion-hover shrink-0">{t('nav.lang')}</button>
-          <a href="#reserve" className="button-sm hidden sm:inline-block rounded-lg bg-[#b4552d] text-white px-3 py-2 active:scale-[0.98] motion-hover">{t('nav.reserve')}</a>
-          <button onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu" className="md:hidden p-2 rounded-lg border border-[#e3d9c8]">{menuOpen ? <X size={20} /> : <List size={20} />}</button>
-        </nav>
+        </div>
       </header>
-      {menuOpen && (
-        <div className="fixed inset-0 z-30 bg-[#faf6ef]/95 backdrop-blur pt-24 px-8 md:hidden">
-          <div className="flex flex-col gap-4">
-            {navItems.map(([href, label], i) => (
-              <a key={href} href={href} onClick={() => setMenuOpen(false)} className="heading-5 motion-base" style={{ transitionDelay: `${i * 60}ms` }}>{label}</a>
+
+      {/* hero */}
+      <section id="top" className="relative min-h-[92vh] overflow-hidden">
+        <img src="/photos/hero.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-t from-night via-night/70 to-night/45" />
+        <div className="relative z-10 flex min-h-[92vh] flex-col justify-end pb-14 md:pb-20">
+          <div className="wrap">
+            <p className="eyebrow fade-up">{t.hero.kicker}</p>
+            <h1 className="display fade-up mt-5 max-w-4xl">
+              {t.hero.title1}
+              <br />
+              <span className="italic text-saffron">{t.hero.title2}</span>
+              <br />
+              {t.hero.title3}
+            </h1>
+            <div className="mt-8 flex flex-col gap-6 border-t border-paper/15 pt-6 md:flex-row md:items-end md:justify-between">
+              <p className="max-w-xl text-[0.98rem] leading-relaxed text-paper/75">{t.hero.lead}</p>
+              <div className="flex shrink-0 items-center gap-3">
+                <a href="#visit" className="btn btn-solid">{t.hero.cta}<Arrow /></a>
+                <a href="#menu" className="btn btn-ghost">{t.hero.secondary}</a>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p className="absolute bottom-4 end-6 z-10 hidden text-[0.62rem] tracking-[0.18em] uppercase text-paper/40 lg:block rtl:tracking-normal">{t.hero.cap}</p>
+      </section>
+
+      {/* facts */}
+      <section className="border-y border-paper/12 bg-night-2">
+        <div className="wrap grid grid-cols-2 gap-y-6 py-8 md:grid-cols-4 md:py-9">
+          {t.facts.map((f) => (
+            <div key={f.k} className="md:border-s md:border-paper/12 md:px-6 md:first:border-s-0 md:first:ps-0">
+              <p className="text-[0.62rem] tracking-[0.2em] uppercase text-saffron rtl:tracking-normal">{f.k}</p>
+              <p className="mt-1.5 text-[0.95rem] text-paper/85">{f.v}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* menu */}
+      <section id="menu" className="py-20 md:py-28">
+        <div className="wrap">
+          <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div>
+              <p className="eyebrow">{t.menu.label}</p>
+              <h2 className="h2 mt-3">{t.menu.title}</h2>
+            </div>
+            <p className="max-w-xs text-[0.86rem] leading-relaxed text-paper/55">{t.menu.note}</p>
+          </div>
+
+          <div className="mt-12 grid gap-x-14 gap-y-12 md:grid-cols-3">
+            {t.menu.courses.map((c) => (
+              <div key={c.name}>
+                <h3 className="border-b border-paper/20 pb-3 text-[0.78rem] tracking-[0.2em] uppercase text-paper/70 rtl:tracking-normal" style={{ fontFamily: 'inherit' }}>
+                  {c.name}
+                </h3>
+                <ul className="mt-5 space-y-5">
+                  {c.items.map((it) => (
+                    <li key={it.name}>
+                      <div className="leader">
+                        <span className="font-serif text-[1.12rem]">{it.name}</span>
+                        <span className="dots" aria-hidden="true" />
+                        <span className="text-[0.85rem] tabular-nums text-saffron">{it.price}</span>
+                      </div>
+                      <p className="mt-1 text-[0.83rem] leading-relaxed text-paper/55">{it.desc}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <p className="mt-12 max-w-2xl border-s-2 border-saffron/60 ps-4 text-[0.83rem] leading-relaxed text-paper/50">{t.menu.note2}</p>
+        </div>
+      </section>
+
+      {/* story */}
+      <section id="story" className="bg-night-2 py-20 md:py-28">
+        <div className="wrap grid items-center gap-10 md:grid-cols-2 md:gap-16">
+          <figure className="relative">
+            <img src={t.story.img} alt={t.story.cap} className="aspect-4/5 w-full rounded-sm object-cover" />
+            <figcaption className="mt-3 text-[0.68rem] tracking-[0.14em] uppercase text-paper/40 rtl:tracking-normal">{t.story.cap}</figcaption>
+          </figure>
+          <div>
+            <p className="eyebrow">{t.story.label}</p>
+            <h2 className="h2 mt-3">{t.story.title}</h2>
+            <p className="mt-6 text-[0.97rem] leading-relaxed text-paper/70">{t.story.body1}</p>
+            <p className="mt-4 text-[0.97rem] leading-relaxed text-paper/70">{t.story.body2}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* room */}
+      <section id="room" className="py-20 md:py-28">
+        <div className="wrap">
+          <div className="grid items-end gap-6 md:grid-cols-[1fr_auto]">
+            <div>
+              <p className="eyebrow">{t.room.label}</p>
+              <h2 className="h2 mt-3 max-w-xl">{t.room.title}</h2>
+            </div>
+            <p className="max-w-md text-[0.95rem] leading-relaxed text-paper/65">{t.room.body}</p>
+          </div>
+          <figure className="mt-10">
+            <img src={t.room.img} alt={t.room.cap} className="aspect-16/9 w-full rounded-sm object-cover" />
+            <figcaption className="mt-3 text-[0.68rem] tracking-[0.14em] uppercase text-paper/40 rtl:tracking-normal">{t.room.cap}</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      {/* dishes */}
+      <section className="bg-night-2 py-20 md:py-24">
+        <div className="wrap">
+          <div className="flex items-end justify-between gap-6">
+            <div>
+              <p className="eyebrow">{t.dishes.label}</p>
+              <h2 className="h2 mt-3">{t.dishes.title}</h2>
+            </div>
+          </div>
+          <div className="mt-10 grid gap-5 sm:grid-cols-3">
+            {t.dishes.items.map((d) => (
+              <figure key={d.img} className="group">
+                <div className="overflow-hidden rounded-sm">
+                  <img src={d.img} alt={d.alt} className="aspect-square w-full object-cover transition duration-700 group-hover:scale-[1.03]" />
+                </div>
+                <figcaption className="mt-3 font-serif text-[1.02rem] text-paper/85">{d.name}</figcaption>
+              </figure>
             ))}
           </div>
         </div>
-      )}
-      <main id="main">
-        <section id="top" className="px-4 pt-32 pb-16 md:pt-40">
-          <div className="max-w-[680px] mx-auto text-center">
-            <p className="caption-4 text-[#b4552d] mb-4">{t('hero.eyebrow')}</p>
-            <h1 className="heading-1 hero-gradient-light">{t('hero.title')}</h1>
-            <p className="body-3 text-[#4a5d50] mt-6">{t('hero.sub')}</p>
-            <div className="flex flex-wrap justify-center gap-4 mt-8">
-              <a href="#reserve" className="button-md rounded-xl bg-[#1f3d2b] text-white px-3 py-2 inline-flex items-center gap-2 active:scale-[0.98] motion-hover">{t('hero.cta')} <ArrowRight size={18} /></a>
-              <a href="#menu" className="button-md rounded-xl border border-[#1f3d2b] px-3 py-2 active:scale-[0.98] motion-hover">{t('hero.secondary')}</a>
-            </div>
-            <p className="caption-2 text-[#777777] mt-6">{t('hero.proof')}</p>
-          </div>
-          <div className="max-w-4xl mx-auto mt-16 rounded-2xl bg-[#1f3d2b] text-white p-8 md:p-12 flex flex-col md:flex-row items-center gap-8">
-            <BowlFood size={64} className="text-[#e8c87a] shrink-0" />
-            <div>
-              <h2 className="heading-5">{t('story.title')}</h2>
-              <p className="body-6 text-[#d4e0d6] mt-2">{t('story.sub')}</p>
-            </div>
-          </div>
-        </section>
-        <section className="px-4 py-16 md:py-24"><Tagline text={t('tagline')} /></section>
-        <section id="menu" className="px-4 py-16 md:py-24 max-w-4xl mx-auto">
-          <h2 className="heading-3 text-center">{t('menu.title')}</h2>
-          <p className="body-3 text-[#4a5d50] text-center mt-4">{t('menu.sub')}</p>
-          <div className="flex flex-wrap justify-center gap-2 mt-8" role="group" aria-label={t('menu.title')}>
-            {cats.map((c) => (
-              <button key={c} onClick={() => setCat(c)} aria-pressed={activeCat === c} className={`button-sm rounded-full px-4 py-2 motion-hover ${activeCat === c ? 'bg-[#1f3d2b] text-white' : 'border border-[#1f3d2b]'}`}>{c}</button>
-            ))}
-          </div>
-          <div className="mt-12 space-y-4">
-            {shown.map((m) => (
-              <article key={m.name} className="rounded-2xl border border-[#e3d9c8] bg-white p-6 flex flex-wrap items-start justify-between gap-4">
-                <img src={m.image} alt={m.name} loading="lazy" className="h-20 w-20 shrink-0 rounded-xl object-cover" />
-                <div className="min-w-[200px] flex-1">
-                  <h3 className="title-1">{m.name} {m.tag && <span className="caption-4 bg-[#eef2e8] text-[#1f3d2b] rounded-full px-3 py-1 ms-2">{m.tag}</span>}</h3>
-                  <p className="body-6 text-[#555555] mt-2">{m.desc}</p>
+      </section>
+
+      {/* proof */}
+      <section className="py-20 md:py-24">
+        <div className="wrap max-w-3xl text-center">
+          <p className="font-serif text-[1.5rem] leading-snug text-paper/90 md:text-[1.9rem]">“{t.proof.quote}”</p>
+          <p className="mt-6 text-[0.7rem] tracking-[0.18em] uppercase text-paper/45 rtl:tracking-normal">
+            {t.proof.name} · {t.proof.role}
+          </p>
+        </div>
+      </section>
+
+      {/* reserve */}
+      <section id="visit" className="border-t border-paper/12 bg-night-2 py-20 md:py-28">
+        <div className="wrap grid gap-14 md:grid-cols-[1.1fr_0.9fr] md:gap-20">
+          <div>
+            <p className="eyebrow">{t.reserve.label}</p>
+            <h2 className="h2 mt-3">{t.reserve.title}</h2>
+            <p className="mt-4 max-w-md text-[0.95rem] leading-relaxed text-paper/65">{t.reserve.body}</p>
+
+            {sent ? (
+              <div className="mt-10 rounded-sm border border-saffron/40 bg-saffron/5 p-6">
+                <p className="font-serif text-xl text-paper">{t.reserve.successTitle}</p>
+                <p className="mt-2 text-[0.9rem] leading-relaxed text-paper/65">{t.reserve.successBody}</p>
+                <button onClick={() => setSent(false)} className="btn btn-ghost mt-5">{t.reserve.again}</button>
+              </div>
+            ) : (
+              <form onSubmit={submit} className="mt-9 space-y-6">
+                <div className="grid gap-6 sm:grid-cols-2">
+                  <div>
+                    <label className="label" htmlFor="name">{t.reserve.name}</label>
+                    <input id="name" name="name" required value={form.name} onChange={field} className="field" autoComplete="name" />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="phone">{t.reserve.phone}</label>
+                    <input id="phone" name="phone" required value={form.phone} onChange={field} className="field" autoComplete="tel" inputMode="tel" />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="date">{t.reserve.date}</label>
+                    <input id="date" name="date" type="date" required value={form.date} onChange={field} className="field" />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="time">{t.reserve.time}</label>
+                    <input id="time" name="time" type="time" required value={form.time} onChange={field} className="field" />
+                  </div>
                 </div>
-                <span className="title-2 text-[#b4552d] shrink-0">{m.price}</span>
-              </article>
-            ))}
-          </div>
-          <p className="caption-2 text-[#777777] text-center mt-6">{t('menu.note')}</p>
-        </section>
-        <section id="gallery" className="px-4 py-16 max-w-6xl mx-auto">
-          <h2 className="heading-3 text-center">{t('gallery.title')}</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-12">
-            {galleryItems.map((g, i) => (
-              <div key={g} className={`relative overflow-hidden rounded-2xl flex items-end p-4 ${i % 2 === 0 ? 'aspect-[3/4]' : 'aspect-square mt-8'}`}>
-                <img src={GALLERY_IMAGES[i % GALLERY_IMAGES.length]} alt={g} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
-                <span className="caption-4 relative bg-white/90 rounded-lg px-3 py-2">{g}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-        <section id="visit" className="px-4 py-16 md:py-24 max-w-4xl mx-auto">
-          <h2 className="heading-3 text-center">{t('hours.title')}</h2>
-          <div className="grid md:grid-cols-2 gap-4 mt-12">
-            <article className="rounded-2xl border border-[#e3d9c8] bg-white p-8">
-              <h3 className="title-1 flex items-center gap-2"><MapPin size={20} className="text-[#b4552d]" /> {t('nav.visit')}</h3>
-              <p className="body-3 mt-4">{t('hours.address')}</p>
-            </article>
-            <article className="rounded-2xl border border-[#e3d9c8] bg-white p-8">
-              <h3 className="title-1 flex items-center gap-2"><Clock size={20} className="text-[#b4552d]" /> {t('hours.title')}</h3>
-              <ul className="mt-4 space-y-2">{days.map((d) => <li key={d.d} className="body-6 flex justify-between gap-4"><span>{d.d}</span><span>{d.h}</span></li>)}</ul>
-            </article>
-          </div>
-        </section>
-        <section id="faq" className="px-4 py-16 md:py-24 max-w-3xl mx-auto">
-          <h2 className="heading-3 text-center">{t('faq.title')}</h2>
-          <div className="mt-12 space-y-4">
-            {faqs.map((f, i) => (
-              <div key={f.q} className="rounded-2xl border border-[#e3d9c8] bg-white">
-                <button onClick={() => setOpenFaq(openFaq === i ? null : i)} aria-expanded={openFaq === i} className="w-full flex justify-between items-center gap-4 text-start p-6">
-                  <span className="title-3">{f.q}</span><span className="shrink-0">{openFaq === i ? '−' : '+'}</span>
-                </button>
-                {openFaq === i && <p className="body-6 text-[#555555] px-6 pb-6">{f.a}</p>}
-              </div>
-            ))}
-          </div>
-        </section>
-        <section id="reserve" className="px-4 py-16 md:py-24 max-w-3xl mx-auto">
-          <h2 className="heading-3 text-center">{t('reservation.title')}</h2>
-          <p className="body-3 text-[#4a5d50] text-center mt-4">{t('reservation.sub')}</p>
-          {sent ? <p role="status" className="rounded-2xl border border-[#1f3d2b] bg-white p-8 text-center mt-12 body-2">{t('reservation.success')}</p> : (
-            <form onSubmit={submit} noValidate className="mt-12 space-y-4">
-              <div><label htmlFor="name" className="title-4 block mb-2">{t('reservation.name')}</label>
-                <input id="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full rounded-xl border border-[#e3d9c8] bg-white px-4 py-3 body-3" />
-                {errors.name && <p className="caption-2 text-red-700 mt-2">{errors.name}</p>}</div>
-              <div><label htmlFor="email" className="title-4 block mb-2">{t('reservation.email')}</label>
-                <input id="email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-xl border border-[#e3d9c8] bg-white px-4 py-3 body-3" />
-                {errors.email && <p className="caption-2 text-red-700 mt-2">{errors.email}</p>}</div>
-              <div className="grid sm:grid-cols-3 gap-4">
-                <div><label htmlFor="date" className="title-4 block mb-2">{t('reservation.date')}</label>
-                  <input id="date" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="w-full rounded-xl border border-[#e3d9c8] bg-white px-4 py-3 body-3" />
-                  {errors.date && <p className="caption-2 text-red-700 mt-2">{errors.date}</p>}</div>
-                <div><label htmlFor="time" className="title-4 block mb-2">{t('reservation.time')}</label>
-                  <select id="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} className="w-full rounded-xl border border-[#e3d9c8] bg-white px-4 py-3 body-3">
-                    <option value="">{t('reservation.time')}</option>
-                    {times.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select></div>
-                <div><label htmlFor="party" className="title-4 block mb-2">{t('reservation.guests')}</label>
-                  <select id="party" value={form.party} onChange={(e) => setForm({ ...form, party: e.target.value })} className="w-full rounded-xl border border-[#e3d9c8] bg-white px-4 py-3 body-3">
-                    <option value="">{t('reservation.guests')}</option>
-                    {partyOptions.map((s) => <option key={s} value={s}>{s}</option>)}
+                <div>
+                  <label className="label" htmlFor="guests">{t.reserve.guests}</label>
+                  <select id="guests" name="guests" value={form.guests} onChange={field} className="field">
+                    {t.reserve.guestsOptions.map((g) => (
+                      <option key={g} value={g}>{g}</option>
+                    ))}
                   </select>
-                  {errors.party && <p className="caption-2 text-red-700 mt-2">{errors.party}</p>}</div>
-              </div>
-              <button type="submit" className="button-md w-full rounded-xl bg-[#1f3d2b] text-white px-3 py-2 active:scale-[0.98] motion-hover">{t('reservation.submit')}</button>
-            </form>
-          )}
-        </section>
-        <section className="px-4 py-16 md:py-24 text-center">
-          <h2 className="heading-3 max-w-[680px] mx-auto">{t('final.title')}</h2>
-          <a href="#reserve" className="button-md inline-flex items-center gap-2 rounded-xl bg-[#b4552d] text-white px-3 py-2 mt-8 active:scale-[0.98] motion-hover">{t('final.cta')} <ArrowRight size={18} /></a>
-        </section>
-      </main>
-      <footer className="border border-[#e3d9c8] rounded-2xl mx-4 mb-4 p-8 bg-white">
-        <p className="caption-2 text-[#777777]">{t('footer.note')}</p>
-        <div className="flex gap-4 mt-4">
-          <button onClick={() => setModal('privacy')} className="button-sm underline">{t('footer.privacy')}</button>
-          <button onClick={() => setModal('terms')} className="button-sm underline">{t('footer.terms')}</button>
+                </div>
+                <div>
+                  <label className="label" htmlFor="notes">{t.reserve.notes}</label>
+                  <textarea id="notes" name="notes" rows={2} value={form.notes} onChange={field} placeholder={t.reserve.notesPlaceholder} className="field resize-none" />
+                </div>
+                <div className="flex flex-wrap items-center gap-4 pt-1">
+                  <button type="submit" className="btn btn-solid">{t.reserve.submit}<Arrow /></button>
+                  <span className="text-[0.78rem] text-paper/45">{t.reserve.note}</span>
+                </div>
+              </form>
+            )}
+          </div>
+
+          <div className="md:pt-16">
+            <dl className="divide-y divide-paper/12 border-y border-paper/12">
+              {t.reserve.info.map((i) => (
+                <div key={i.k} className="flex items-baseline justify-between gap-6 py-4">
+                  <dt className="text-[0.66rem] tracking-[0.18em] uppercase text-paper/45 rtl:tracking-normal">{i.k}</dt>
+                  <dd className="text-end text-[0.92rem] text-paper/85">{i.v}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-8 aspect-3/2 w-full overflow-hidden rounded-sm">
+              <img src="/photos/d2.jpg" alt="" className="h-full w-full object-cover" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* footer */}
+      <footer className="border-t border-paper/12 py-12">
+        <div className="wrap grid gap-10 md:grid-cols-[1.4fr_1fr_1fr]">
+          <div>
+            <p className="font-serif text-lg">{t.brand}</p>
+            <p className="mt-3 max-w-xs text-[0.85rem] leading-relaxed text-paper/55">{t.footer.tag}</p>
+          </div>
+          <div>
+            <p className="text-[0.62rem] tracking-[0.2em] uppercase text-paper/40 rtl:tracking-normal">{t.footer.nav}</p>
+            <ul className="mt-3 space-y-2 text-[0.87rem] text-paper/70">
+              <li><a href="#menu" className="transition hover:text-paper">{t.nav.menuLink}</a></li>
+              <li><a href="#story" className="transition hover:text-paper">{t.nav.story}</a></li>
+              <li><a href="#room" className="transition hover:text-paper">{t.nav.room}</a></li>
+              <li><a href="#visit" className="transition hover:text-paper">{t.nav.visit}</a></li>
+            </ul>
+          </div>
+          <div>
+            <p className="text-[0.62rem] tracking-[0.2em] uppercase text-paper/40 rtl:tracking-normal">{t.footer.legal}</p>
+            <ul className="mt-3 space-y-2 text-[0.87rem] text-paper/70">
+              <li><button onClick={() => setLegal('privacy')} className="transition hover:text-paper">{t.footer.privacy}</button></li>
+              <li><button onClick={() => setLegal('terms')} className="transition hover:text-paper">{t.footer.terms}</button></li>
+            </ul>
+          </div>
+        </div>
+        <div className="wrap mt-10 flex flex-col gap-3 border-t border-paper/10 pt-6 text-[0.72rem] text-paper/40 md:flex-row md:items-center md:justify-between">
+          <p>{t.footer.rights}</p>
+          <p className="max-w-xl md:text-end">{t.footer.note}</p>
         </div>
       </footer>
-      {modal && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4" onClick={() => setModal(null)}>
-          <div className="bg-white rounded-2xl p-8 max-w-lg w-full" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-between items-center"><h3 className="title-1">{modal === 'privacy' ? t('footer.privacy') : t('footer.terms')}</h3><button onClick={() => setModal(null)} aria-label="Close"><X size={20} /></button></div>
-            <p className="body-6 text-[#555555] mt-4">{modal === 'privacy' ? t('footer.privacyText') : t('footer.termsText')}</p>
+
+      {/* cookie */}
+      {cookie && (
+        <div className="fixed inset-x-3 bottom-3 z-40 rounded-sm border border-paper/15 bg-night-2/95 p-4 shadow-2xl backdrop-blur md:inset-x-auto md:end-5 md:bottom-5 md:max-w-sm">
+          <p className="text-[0.82rem] leading-relaxed text-paper/70">{t.cookie.text}</p>
+          <div className="mt-3 flex items-center gap-3">
+            <button onClick={dismissCookie} className="btn btn-solid !px-4 !py-2 text-[0.8rem]">{t.cookie.accept}</button>
+            <button onClick={() => setLegal('privacy')} className="text-[0.78rem] text-paper/50 underline underline-offset-4 transition hover:text-paper">{t.cookie.more}</button>
           </div>
         </div>
       )}
-      {!cookie && (
-        <div className="fixed bottom-4 inset-x-4 z-40 max-w-2xl mx-auto rounded-2xl bg-white border border-[#e3d9c8] shadow-md p-4 flex flex-wrap items-center gap-4 justify-between">
-          <p className="body-6 flex-1 min-w-[200px]">{t('cookie.text')}</p>
-          <div className="flex gap-2">
-            <button onClick={() => { localStorage.setItem('039-cookie', 'accepted'); setCookie(true) }} className="button-sm rounded-lg bg-[#1f3d2b] text-white px-3 py-2">{t('cookie.accept')}</button>
-            <button onClick={() => { localStorage.setItem('039-cookie', 'declined'); setCookie(true) }} className="button-sm rounded-lg border border-[#e3d9c8] px-3 py-2">{t('cookie.decline')}</button>
+
+      {/* legal */}
+      {legal && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-night/80 p-0 backdrop-blur-sm md:items-center md:p-6" role="dialog" aria-modal="true" onClick={() => setLegal(null)}>
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-t-sm border border-paper/15 bg-night-2 p-6 md:rounded-sm md:p-9" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-6">
+              <h2 className="font-serif text-2xl">{t.legal[legal].title}</h2>
+              <button onClick={() => setLegal(null)} className="text-[0.72rem] tracking-[0.16em] uppercase text-paper/50 transition hover:text-paper rtl:tracking-normal">{t.legal.close}</button>
+            </div>
+            <div className="mt-5 space-y-4">
+              {t.legal[legal].body.map((p, i) => (
+                <p key={i} className="text-[0.88rem] leading-relaxed text-paper/65">{p}</p>
+              ))}
+            </div>
           </div>
         </div>
       )}
